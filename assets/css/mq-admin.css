@@ -256,7 +256,7 @@
   border-bottom: 1px solid #e7edf5;
   background: #fff;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px 310px 310px;
+  grid-template-columns: minmax(340px, 1fr) 100px repeat(3, minmax(0, 200px));
   gap: 14px;
   align-items: center;
 }
@@ -305,6 +305,8 @@
 
 .mq-dam-filter {
   min-width: 0;
+  width: 100%;
+  max-width: 200px;
   position: relative;
 }
 
@@ -320,6 +322,9 @@
   font-weight: 700;
   position: relative;
   color: #1f2937;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mq-dam-filter-btn::after {
@@ -351,6 +356,9 @@
   border-radius: 16px;
   background: #fff;
   box-shadow: 0 14px 28px rgba(15, 23, 42, 0.14);
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .mq-dam-filter-menu[hidden] {
@@ -369,6 +377,9 @@
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mq-dam-filter-option:hover,
@@ -400,8 +411,13 @@
   grid-row: 1;
 }
 
-#mq-dam-sort-filter {
+#mq-dam-status-filter {
   grid-column: 4;
+  grid-row: 1;
+}
+
+#mq-dam-sort-filter {
+  grid-column: 5;
   grid-row: 1;
 }
 
@@ -447,6 +463,11 @@
 
 .mq-dam-card-item:hover {
   border-color: #ced9e8;
+}
+
+.mq-dam-card-item.is-selected {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.16);
 }
 
 .mq-dam-thumb {
@@ -634,6 +655,42 @@
   overflow: hidden;
   text-overflow: ellipsis;
   z-index: 3;
+}
+
+.mq-dam-card-select {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #c7d2e4;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: transparent;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.mq-dam-card-select::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  width: 9px;
+  height: 13px;
+  border-right: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+  transform: rotate(35deg);
+}
+
+.mq-dam-card-select.active {
+  background: #2f6fec;
+  border-color: #2f6fec;
+}
+
+.mq-dam-card-select.active::after {
+  border-right-color: #fff;
+  border-bottom-color: #fff;
 }
 
 .mq-dam-card-divider {
@@ -836,6 +893,54 @@
   display: none !important;
 }
 
+.mq-dam-bulk-actions {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 22;
+}
+
+.mq-dam-bulk-add,
+.mq-dam-bulk-clear {
+  min-width: 140px;
+  height: 44px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mq-dam-bulk-add {
+  background: #2f6fec;
+  color: #fff;
+  box-shadow: 0 12px 24px rgba(37, 99, 235, 0.28);
+}
+
+.mq-dam-bulk-add:hover {
+  background: #245fce;
+}
+
+.mq-dam-bulk-clear {
+  background: rgba(255, 255, 255, 0.96);
+  color: #334155;
+  border: 1px solid #d3dce9;
+  box-shadow: 0 10px 18px rgba(15, 23, 42, 0.12);
+}
+
+.mq-dam-bulk-clear:hover {
+  background: #ffffff;
+}
+
+.mq-dam-bulk-actions[hidden] {
+  display: none !important;
+}
+
 .mq-dam-account-menu {
   position: relative;
 }
@@ -899,6 +1004,10 @@
 
   .mq-dam-toolbar {
     grid-template-columns: 1fr;
+  }
+
+  .mq-dam-filter {
+    max-width: none;
   }
 
   .mq-dam-grid {

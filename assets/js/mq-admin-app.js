@@ -3,8 +3,8 @@
   const root = document.getElementById('mq-dam-root');
   const LOCALES = window.MQ_LOCALES || {};
   const STRINGS = LOCALES.ru || LOCALES.en || {
-    actions: { search: 'Search', insert: 'Import into WordPress', adding: 'Importing...' },
-    labels: { imageDetails: 'Asset details', noPreview: 'No preview', createdDate: 'Created date', allImageTypes: 'All image types' },
+    actions: { search: 'Search', add: 'Add', insert: 'Import into WordPress', adding: 'Importing...' },
+    labels: { imageDetails: 'Asset details', noPreview: 'No preview', createdDate: 'Created date', allFiles: 'All files' },
     searchByTab: { files: 'Search files', folders: 'Search folders', collections: 'Search collections' },
     emptyByTab: { files: 'No files found.', folders: 'No folders found.', collections: 'No collections found.' },
   };
@@ -25,12 +25,16 @@
     selectedItem: null,
     state: null,
     items: { files: [], folders: [], collections: [], folderDetail: [], collectionDetail: [] },
-    fileFilters: { ext: 'all', order: '-created' },
+    fileFilters: { ext: 'all', status: 'all', order: '-created' },
+    statusOptions: [],
     hasMore: { files: true, folders: true, collections: true, folderDetail: true, collectionDetail: true },
     isLoading: false,
     detailRequestId: 0,
+    selectedFiles: new Map(),
+    collectionImageCountById: {},
+    activeCollectionImageCount: 0,
   };
-  const availableImageExtensions = Array.isArray(UiUtils.FIGMA_IMAGE_EXTENSIONS) ? UiUtils.FIGMA_IMAGE_EXTENSIONS : ['jpg', 'jpeg', 'png', 'gif'];
+  let availableImageExtensions = Array.isArray(UiUtils.FIGMA_IMAGE_EXTENSIONS) ? [...UiUtils.FIGMA_IMAGE_EXTENSIONS] : ['jpg', 'jpeg', 'png', 'gif'];
   const SORT_OPTIONS = [
     { key: 'created', value: '-created' },
     { key: 'updated', value: '-updated' },
@@ -62,15 +66,21 @@
     searchClear: document.getElementById('mq-dam-search-clear'),
     searchSubmit: document.getElementById('mq-dam-search-submit'),
     extFilter: document.getElementById('mq-dam-ext-filter'),
+    statusFilter: document.getElementById('mq-dam-status-filter'),
     sortFilter: document.getElementById('mq-dam-sort-filter'),
     extFilterBtn: document.getElementById('mq-dam-ext-filter-btn'),
     extFilterMenu: document.getElementById('mq-dam-ext-filter-menu'),
+    statusFilterBtn: document.getElementById('mq-dam-status-filter-btn'),
+    statusFilterMenu: document.getElementById('mq-dam-status-filter-menu'),
     sortFilterBtn: document.getElementById('mq-dam-sort-filter-btn'),
     sortFilterMenu: document.getElementById('mq-dam-sort-filter-menu'),
     main: document.querySelector('.mq-dam-main'),
     status: document.getElementById('mq-dam-status'),
     grid: document.getElementById('mq-dam-grid'),
     scrollTop: document.getElementById('mq-dam-scroll-top'),
+    bulkActions: document.getElementById('mq-dam-bulk-actions'),
+    bulkClear: document.getElementById('mq-dam-bulk-clear'),
+    bulkAdd: document.getElementById('mq-dam-bulk-add'),
     detail: document.getElementById('mq-dam-detail'),
     detailTitle: document.getElementById('mq-dam-detail-title'),
     detailPreview: document.getElementById('mq-dam-detail-preview'),
@@ -120,7 +130,14 @@
 
   function filterByActiveExtension(items) {
     if (state.tab !== 'files' || state.view !== 'list') return [...(items || [])];
-    return window.MQDamHelpers.filterFilesByExtension(items, state.fileFilters.ext);
+    const selected = String(state.fileFilters.ext || 'all').toLowerCase();
+    if (selected === 'all') return [...(items || [])];
+    const allowed = UiUtils.extensionGroup ? UiUtils.extensionGroup(selected) : [selected];
+    const allowedSet = new Set((allowed || []).map((value) => String(value || '').toLowerCase()).filter(Boolean));
+    return (items || []).filter((item) => {
+      const ext = UiUtils.fileExtension ? UiUtils.fileExtension(item) : '';
+      return allowedSet.has(String(ext || '').toLowerCase());
+    });
   }
 
   function sortByActiveOrder(items) {
@@ -130,28 +147,37 @@
 
   function closeFilterMenus() {
     if (els.extFilterMenu) els.extFilterMenu.hidden = true;
+    if (els.statusFilterMenu) els.statusFilterMenu.hidden = true;
     if (els.sortFilterMenu) els.sortFilterMenu.hidden = true;
     if (els.extFilter) els.extFilter.classList.remove('open');
+    if (els.statusFilter) els.statusFilter.classList.remove('open');
     if (els.sortFilter) els.sortFilter.classList.remove('open');
     if (els.extFilterBtn) els.extFilterBtn.setAttribute('aria-expanded', 'false');
+    if (els.statusFilterBtn) els.statusFilterBtn.setAttribute('aria-expanded', 'false');
     if (els.sortFilterBtn) els.sortFilterBtn.setAttribute('aria-expanded', 'false');
   }
 
   function toggleFilterMenu(type) {
-    const isExt = type === 'ext';
-    const wrapper = isExt ? els.extFilter : els.sortFilter;
-    const button = isExt ? els.extFilterBtn : els.sortFilterBtn;
-    const menu = isExt ? els.extFilterMenu : els.sortFilterMenu;
-    const otherWrapper = isExt ? els.sortFilter : els.extFilter;
-    const otherButton = isExt ? els.sortFilterBtn : els.extFilterBtn;
-    const otherMenu = isExt ? els.sortFilterMenu : els.extFilterMenu;
-    const nextOpen = !!menu?.hidden;
+    const wrappers = { ext: els.extFilter, status: els.statusFilter, sort: els.sortFilter };
+    const buttons = { ext: els.extFilterBtn, status: els.statusFilterBtn, sort: els.sortFilterBtn };
+    const menus = { ext: els.extFilterMenu, status: els.statusFilterMenu, sort: els.sortFilterMenu };
+    const wrapper = wrappers[type];
+    const button = buttons[type];
+    const menu = menus[type];
+    if (!menu) return;
+    const nextOpen = !!menu.hidden;
 
-    if (otherMenu) otherMenu.hidden = true;
-    if (otherWrapper) otherWrapper.classList.remove('open');
-    if (otherButton) otherButton.setAttribute('aria-expanded', 'false');
+    Object.keys(menus).forEach((key) => {
+      if (key === type) return;
+      const otherMenu = menus[key];
+      const otherWrapper = wrappers[key];
+      const otherButton = buttons[key];
+      if (otherMenu) otherMenu.hidden = true;
+      if (otherWrapper) otherWrapper.classList.remove('open');
+      if (otherButton) otherButton.setAttribute('aria-expanded', 'false');
+    });
 
-    if (menu) menu.hidden = !nextOpen;
+    menu.hidden = !nextOpen;
     if (wrapper) wrapper.classList.toggle('open', nextOpen);
     if (button) button.setAttribute('aria-expanded', String(nextOpen));
   }
@@ -159,10 +185,11 @@
   function renderExtensionOptions() {
     if (!els.extFilterMenu || !els.extFilterBtn) return;
 
-    const options = [{ value: 'all', label: STRINGS.labels?.allImageTypes || 'All image types' }];
+    const options = [{ value: 'all', label: STRINGS.labels?.allFiles || STRINGS.labels?.allImageTypes || 'All files' }];
     availableImageExtensions.forEach((ext) => {
       if (ext === 'jpeg' || ext === 'tiff') return;
-      options.push({ value: ext, label: ext.toUpperCase() });
+      const label = UiUtils.buildExtLabel ? UiUtils.buildExtLabel(ext) : String(ext || '').toUpperCase();
+      options.push({ value: ext, label });
     });
 
     const current = options.find((option) => option.value === state.fileFilters.ext) || options[0];
@@ -182,6 +209,11 @@
       });
       els.extFilterMenu.appendChild(btn);
     });
+  }
+
+  async function loadExtensionOptions() {
+    // Keep extension options aligned with supported image formats for import flow.
+    renderExtensionOptions();
   }
 
   function renderSortOptions() {
@@ -204,6 +236,55 @@
         loadTab(true);
       });
       els.sortFilterMenu.appendChild(btn);
+    });
+  }
+
+  function normalizeStatusOption(status) {
+    if (!status || typeof status !== 'object') return null;
+    const id = status.id ?? status.value ?? status.pk ?? null;
+    if (id == null || id === '') return null;
+    const label = status.name || status.title || status.value_name || `#${id}`;
+    return { value: String(id), label: String(label) };
+  }
+
+  async function loadStatusOptions() {
+    try {
+      const payload = await apiFetch('/api/common/statuses/', { method: 'GET' });
+      const items = window.MQDamHelpers.extractItemsFromPayload(payload);
+      const mapped = (items || []).map(normalizeStatusOption).filter(Boolean);
+      const unique = [];
+      const seen = new Set();
+      mapped.forEach((option) => {
+        if (seen.has(option.value)) return;
+        seen.add(option.value);
+        unique.push(option);
+      });
+      state.statusOptions = unique;
+    } catch (_error) {
+      state.statusOptions = [];
+    }
+    renderStatusOptions();
+  }
+
+  function renderStatusOptions() {
+    if (!els.statusFilterMenu || !els.statusFilterBtn) return;
+    const options = [{ value: 'all', label: STRINGS.labels?.allStatuses || 'Все статусы' }, ...state.statusOptions];
+    const current = options.find((option) => option.value === state.fileFilters.status) || options[0];
+    els.statusFilterBtn.textContent = current.label;
+    els.statusFilterMenu.innerHTML = '';
+
+    options.forEach((option) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `mq-dam-filter-option${option.value === state.fileFilters.status ? ' active' : ''}`;
+      btn.textContent = option.label;
+      btn.addEventListener('click', () => {
+        state.fileFilters.status = option.value;
+        renderStatusOptions();
+        closeFilterMenus();
+        loadTab(true);
+      });
+      els.statusFilterMenu.appendChild(btn);
     });
   }
 
@@ -287,18 +368,23 @@
     }
 
     const extButton = els.extFilter?.querySelector('.mq-dam-filter-btn');
+    const statusButton = els.statusFilter?.querySelector('.mq-dam-filter-btn');
     const sortButton = els.sortFilter?.querySelector('.mq-dam-filter-btn');
-    if (extButton) extButton.textContent = STRINGS.labels?.allImageTypes || 'All image types';
+    if (extButton) extButton.textContent = STRINGS.labels?.allFiles || STRINGS.labels?.allImageTypes || 'All files';
+    if (statusButton) statusButton.textContent = STRINGS.labels?.allStatuses || 'Все статусы';
     if (sortButton) sortButton.textContent = STRINGS.sort?.created || STRINGS.labels?.createdDate || 'Created date';
 
     if (els.search) {
       els.search.placeholder = STRINGS.searchByTab?.files || 'Search files';
     }
+
+    updateBulkAddButton();
   }
 
   function updateToolbarUi() {
     const showFileFilters = state.tab === 'files' && state.view === 'list';
     els.extFilter.hidden = !showFileFilters;
+    els.statusFilter.hidden = !showFileFilters;
     els.sortFilter.hidden = !showFileFilters;
     els.search.placeholder =
       state.view === 'folder'
@@ -325,6 +411,7 @@
   function closeModal() {
     root.hidden = true;
     state.isOpen = false;
+    clearSelectedFiles();
   }
 
   function renderAccountMeta() {
@@ -386,6 +473,48 @@
     const mainTop = els.main ? els.main.scrollTop : 0;
     const detailTop = els.detail ? els.detail.scrollTop : 0;
     els.scrollTop.hidden = Math.max(mainTop, detailTop) < 320;
+  }
+
+  function getFileKey(item) {
+    const value = item?.id ?? item?.file_id ?? item?.pk ?? item?.uuid ?? null;
+    if (value == null) return '';
+    return String(value);
+  }
+
+  function isSelectedFile(item) {
+    const key = getFileKey(item);
+    return !!key && state.selectedFiles.has(key);
+  }
+
+  function clearSelectedFiles() {
+    state.selectedFiles.clear();
+    updateBulkAddButton();
+  }
+
+  function toggleSelectedFile(item) {
+    const key = getFileKey(item);
+    if (!key) return;
+    if (state.selectedFiles.has(key)) {
+      state.selectedFiles.delete(key);
+    } else {
+      state.selectedFiles.set(key, item);
+    }
+    updateBulkAddButton();
+  }
+
+  function updateBulkAddButton() {
+    if (!els.bulkAdd || !els.bulkActions) return;
+    const count = state.selectedFiles.size;
+    if (count <= 0) {
+      els.bulkActions.hidden = true;
+      return;
+    }
+    const label = STRINGS.actions?.add || 'Добавить';
+    els.bulkAdd.textContent = `${label} ${count}`;
+    if (els.bulkClear) {
+      els.bulkClear.textContent = STRINGS.actions?.clearSelection || 'Сбросить';
+    }
+    els.bulkActions.hidden = false;
   }
 
   async function maybeAutoLoadMore() {
@@ -536,17 +665,36 @@
 
   function buildFileFiltersForApi() {
     if (state.tab !== 'files' || state.view !== 'list') return [];
-    if (state.fileFilters.ext === 'all') return [];
-    const values = UiUtils.extensionGroup ? UiUtils.extensionGroup(state.fileFilters.ext) : [state.fileFilters.ext];
-    const cleanValues = (values || []).map((value) => String(value || '').toLowerCase()).filter(Boolean);
-    if (!cleanValues.length) return [];
-    return [
-      {
-        id: -9,
-        exp: 'in',
-        value: cleanValues,
-      },
-    ];
+    const filters = [];
+
+    if (state.fileFilters.ext !== 'all') {
+      const values = UiUtils.extensionGroup ? UiUtils.extensionGroup(state.fileFilters.ext) : [state.fileFilters.ext];
+      const cleanValues = (values || []).map((value) => String(value || '').trim().toUpperCase()).filter(Boolean);
+      if (cleanValues.length) {
+        filters.push({
+          field: -9,
+          id: -9,
+          exp: 'in',
+          license_attribute: false,
+          value: cleanValues,
+        });
+      }
+    }
+
+    if (state.fileFilters.status !== 'all') {
+      const statusId = Number.parseInt(String(state.fileFilters.status), 10);
+      if (Number.isFinite(statusId)) {
+        filters.push({
+          field: -5,
+          id: -5,
+          exp: 'in',
+          license_attribute: false,
+          value: [statusId],
+        });
+      }
+    }
+
+    return filters;
   }
 
   function renderGrid() {
@@ -558,7 +706,12 @@
       const empty = document.createElement('div');
       empty.className = 'mq-dam-empty';
       const emptyKey = state.view === 'folder' ? 'folderDetail' : state.view === 'collection' ? 'collectionDetail' : state.tab;
-      empty.textContent = (STRINGS.emptyByTab && STRINGS.emptyByTab[emptyKey]) || 'No assets found.';
+      const collectionTotal = state.view === 'collection' ? Number(state.collectionImageCountById[`total:${state.collectionId}`] || 0) : 0;
+      if (state.view === 'collection' && collectionTotal > 0 && !state.hasMore.collectionDetail) {
+        empty.textContent = `В коллекции нет изображений. Всего файлов: ${collectionTotal}.`;
+      } else {
+        empty.textContent = (STRINGS.emptyByTab && STRINGS.emptyByTab[emptyKey]) || 'No assets found.';
+      }
       els.grid.appendChild(empty);
       return;
     }
@@ -573,10 +726,12 @@
       const isFolder = !!(UiUtils.isFolderItem && UiUtils.isFolderItem(item));
       const isCollectionByTab = state.tab === 'collections' && state.view === 'list';
       const isCollection = isCollectionByTab || !!(UiUtils.isCollectionItem && UiUtils.isCollectionItem(item));
+      const collectionId = item?.id || item?.collection_id || item?.pk || '';
+      const knownImageCount = collectionId ? state.collectionImageCountById[String(collectionId)] : null;
       const subtitle = isFolder
         ? `${item.files_count || item.filesCount || item.count || 0} files`
         : isCollection
-          ? `${item.files_count || item.count || 0} files`
+          ? (knownImageCount != null ? `${knownImageCount} изображений` : `всего: ${item.files_count || item.count || 0}`)
           : (UiUtils.fileSubtitle ? UiUtils.fileSubtitle(item) : [item.ext || item.mime || item.type || '', item.filesize || item.file_size || ''].filter(Boolean).join(' '));
       const ext = UiUtils.fileExtension ? UiUtils.fileExtension(item) : '';
       const size = UiUtils.formatFileSize ? UiUtils.formatFileSize(item.filesize || item.file_size || item.size || item.bytes) : '';
@@ -606,18 +761,22 @@
           ? '<span class="mq-dam-collection-placeholder" aria-hidden="true"><span class="mq-dam-collection-doc mq-dam-collection-doc-back"></span><span class="mq-dam-collection-doc mq-dam-collection-doc-front"><span class="mq-dam-collection-play"></span></span></span>'
           : `<span>${isFolder ? ' ' : 'MQ'}</span>`;
       const statusData = !isFolder && !isCollection ? resolveStatusData(item) : { name: '', color: '' };
+      const selected = !isFolder && !isCollection && isSelectedFile(item);
+      const addLabel = STRINGS.actions?.add || 'Добавить';
       card.innerHTML = `
         <div class="mq-dam-thumb ${thumbClass}">
           ${thumbContent}
           ${statusData.name ? `<span class="mq-dam-file-status-badge">${statusData.name}</span>` : ''}
+          ${!isFolder && !isCollection ? `<button type="button" class="mq-dam-card-select${selected ? ' active' : ''}" aria-label="${addLabel}" aria-pressed="${selected ? 'true' : 'false'}"></button>` : ''}
         </div>
         <div class="mq-dam-card-meta">
           ${badges.length ? `<div class="mq-dam-thumb-badges">${badges.map((badge) => `<span class="mq-dam-thumb-badge">${badge}</span>`).join('')}</div><div class="mq-dam-card-divider"></div>` : ''}
           <div class="mq-dam-card-title">${title}</div>
           <div class="mq-dam-card-subtitle">${subtitle}</div>
-          ${!isFolder && !isCollection ? `<div class="mq-dam-card-actions"><button type="button" class="mq-dam-card-insert">Импортировать</button></div>` : ''}
+          ${!isFolder && !isCollection ? `<div class="mq-dam-card-actions"><button type="button" class="mq-dam-card-insert">${addLabel}</button></div>` : ''}
         </div>
       `;
+      if (selected) card.classList.add('is-selected');
 
       const insertBtn = card.querySelector('.mq-dam-card-insert');
       if (insertBtn) {
@@ -626,6 +785,15 @@
           event.stopPropagation();
           state.selectedItem = item;
           importSelected();
+        });
+      }
+      const selectBtn = card.querySelector('.mq-dam-card-select');
+      if (selectBtn) {
+        selectBtn.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          toggleSelectedFile(item);
+          renderGrid();
         });
       }
       const statusBadge = card.querySelector('.mq-dam-file-status-badge');
@@ -693,13 +861,6 @@
     }
 
     if (state.tab === 'files') {
-      if (query) {
-        return {
-          path: '/api/search/files/',
-          method: 'GET',
-          query: { q: query },
-        };
-      }
       return {
         path: '/api/files/',
         method: 'POST',
@@ -762,7 +923,8 @@
     setStatus((STRINGS.loadingByTab && STRINGS.loadingByTab[state.view === 'list' ? state.tab : state.view === 'folder' ? 'folderDetail' : 'collectionDetail']) || 'Loading assets...');
     try {
       const data = await request('proxy', { method: 'POST', body: proxyRequest });
-      let items = window.MQDamHelpers.extractItemsFromPayload(data);
+      const rawItems = window.MQDamHelpers.extractItemsFromPayload(data);
+      let items = [...rawItems];
 
       if (state.tab === 'folders' && state.view === 'list' && !els.search.value.trim()) {
         if (UiUtils.resolveRootFolders) {
@@ -777,6 +939,14 @@
         items = filterInsertableFiles(items, { keepFolders: true });
       } else if (state.view === 'collection') {
         items = filterInsertableFiles(items);
+        const totalFromPagination = Number(data?.pagination?.count ?? data?.pagination?.total_count ?? data?.pagination?.total ?? NaN);
+        const totalFromCollection = Number(state.collectionImageCountById[`total:${state.collectionId}`] ?? NaN);
+        if (Number.isFinite(totalFromPagination)) {
+          state.collectionImageCountById[`total:${state.collectionId}`] = totalFromPagination;
+        } else if (!Number.isFinite(totalFromCollection)) {
+          state.collectionImageCountById[`total:${state.collectionId}`] = Number(state.collectionImageCountById[`total:${state.collectionId}`] || 0);
+        }
+        state.activeCollectionImageCount = reset ? items.length : state.activeCollectionImageCount + items.length;
       }
 
       const mergedItems = reset ? items : [...state.items[itemsKey], ...items];
@@ -784,7 +954,10 @@
         state.tab === 'files' && state.view === 'list'
           ? sortByActiveOrder(filterByActiveExtension(mergedItems))
           : mergedItems;
-      state.hasMore[itemsKey] = computeHasMore(proxyRequest, data, items);
+      state.hasMore[itemsKey] = computeHasMore(proxyRequest, data, rawItems);
+      if (state.view === 'collection' && state.collectionId && !state.hasMore.collectionDetail) {
+        state.collectionImageCountById[String(state.collectionId)] = state.activeCollectionImageCount;
+      }
       renderBreadcrumb();
       renderGrid();
       setStatus('');
@@ -808,8 +981,10 @@
       renderAccountMeta();
       if (state.state.authenticated) {
         showScreen('app');
-        renderExtensionOptions();
+        await loadExtensionOptions();
+        renderStatusOptions();
         renderSortOptions();
+        await loadStatusOptions();
         resetDetail();
         await loadTab(true);
       } else {
@@ -849,8 +1024,10 @@
       };
       renderAccountMeta();
       showScreen('app');
-      renderExtensionOptions();
+      await loadExtensionOptions();
+      renderStatusOptions();
       renderSortOptions();
+      await loadStatusOptions();
       resetDetail();
       await loadTab(true);
     } catch (error) {
@@ -866,8 +1043,10 @@
     state.folderStack = [];
     state.collectionId = null;
     state.collectionName = '';
+    state.activeCollectionImageCount = 0;
     state.items = { files: [], folders: [], collections: [], folderDetail: [], collectionDetail: [] };
     resetDetail();
+    clearSelectedFiles();
     closeFilterMenus();
     showScreen('login');
   }
@@ -950,51 +1129,89 @@
     throw new Error('Не удалось вставить изображение в текущий редактор WordPress.');
   }
 
+  async function importItemToEditor(item, { closeOnSuccess = false, setProgress = null } = {}) {
+    if (!item) throw new Error('Файл не выбран.');
+    if (!isInsertableFile(item)) {
+      throw new Error('Можно добавлять только изображения.');
+    }
+
+    if (typeof setProgress === 'function') {
+      setProgress();
+    }
+
+    const filename = item.filename || item.name || item.perfect_name || '';
+    const title = item.title || item.name || item.perfect_name || filename;
+    let downloadUrl = resolveInsertUrl(item);
+    let info = null;
+    if (!downloadUrl) {
+      info = await fetchFileInfo(item);
+      downloadUrl = resolveInsertUrl(item, info);
+    }
+    if (!downloadUrl) {
+      const versions = await fetchFileVersions(item);
+      downloadUrl = resolveVersionInsertUrl(versions);
+    }
+    if (!downloadUrl) {
+      throw new Error('Не удалось получить оригинальный URL файла.');
+    }
+
+    const data = await request('import', {
+      method: 'POST',
+      body: {
+        title,
+        filename,
+        download_url: downloadUrl,
+        mq_download_path: resolveDownloadUrl(item),
+        source_id: item.id,
+        post_id: getCurrentPostId(),
+      },
+    });
+
+    if (!data.attachment) {
+      throw new Error('WordPress не вернул attachment для вставки.');
+    }
+
+    insertIntoEditor(data.attachment);
+    if (closeOnSuccess) {
+      closeModal();
+    }
+  }
+
   async function importSelected() {
     if (!state.selectedItem) return;
-    setStatus((STRINGS.actions && STRINGS.actions.adding) || 'Importing into WordPress...');
-
+    setStatus((STRINGS.actions && STRINGS.actions.adding) || 'Добавление...');
     try {
-      if (!isInsertableFile(state.selectedItem)) {
-        throw new Error('Можно импортировать только изображения.');
-      }
-
-      const filename = state.selectedItem.filename || state.selectedItem.name || state.selectedItem.perfect_name || '';
-      const title = state.selectedItem.title || state.selectedItem.name || state.selectedItem.perfect_name || filename;
-      let downloadUrl = resolveInsertUrl(state.selectedItem);
-      let info = null;
-      if (!downloadUrl) {
-        info = await fetchFileInfo(state.selectedItem);
-        downloadUrl = resolveInsertUrl(state.selectedItem, info);
-      }
-      if (!downloadUrl) {
-        const versions = await fetchFileVersions(state.selectedItem);
-        downloadUrl = resolveVersionInsertUrl(versions);
-      }
-      if (!downloadUrl) {
-        throw new Error('Не удалось получить оригинальный URL файла.');
-      }
-
-      const data = await request('import', {
-        method: 'POST',
-        body: {
-          title,
-          filename,
-          download_url: downloadUrl,
-          mq_download_path: resolveDownloadUrl(state.selectedItem),
-          source_id: state.selectedItem.id,
-          post_id: getCurrentPostId(),
-        },
-      });
-
-      if (data.attachment) {
-        insertIntoEditor(data.attachment);
-        setStatus('Импортировано.');
-        closeModal();
-      }
+      await importItemToEditor(state.selectedItem, { closeOnSuccess: true });
+      setStatus('Добавлено.');
     } catch (error) {
       setStatus(error.message, true);
     }
+  }
+
+  async function importSelectedBatch() {
+    if (!state.selectedFiles.size) return;
+    const items = Array.from(state.selectedFiles.values());
+    let success = 0;
+    setStatus((STRINGS.actions && STRINGS.actions.adding) || 'Добавление...');
+
+    for (const item of items) {
+      try {
+        await importItemToEditor(item, {
+          closeOnSuccess: false,
+          setProgress: () => setStatus(`Добавление ${success + 1} из ${items.length}...`),
+        });
+        success += 1;
+      } catch (_error) {}
+    }
+
+    if (!success) {
+      setStatus('Не удалось добавить выбранные файлы.', true);
+      return;
+    }
+
+    clearSelectedFiles();
+    setStatus(`Добавлено: ${success}.`);
+    closeModal();
   }
 
   function bindEvents() {
@@ -1021,6 +1238,10 @@
         closeFilterMenus();
       }
 
+      if (els.statusFilter && !els.statusFilter.hidden && !els.statusFilter.contains(event.target) && els.statusFilterMenu && !els.statusFilterMenu.hidden) {
+        closeFilterMenus();
+      }
+
       if (els.sortFilter && !els.sortFilter.hidden && !els.sortFilter.contains(event.target) && els.sortFilterMenu && !els.sortFilterMenu.hidden) {
         closeFilterMenus();
       }
@@ -1035,7 +1256,11 @@
         return;
       }
 
-      if ((els.extFilterMenu && !els.extFilterMenu.hidden) || (els.sortFilterMenu && !els.sortFilterMenu.hidden)) {
+      if (
+        (els.extFilterMenu && !els.extFilterMenu.hidden) ||
+        (els.statusFilterMenu && !els.statusFilterMenu.hidden) ||
+        (els.sortFilterMenu && !els.sortFilterMenu.hidden)
+      ) {
         closeFilterMenus();
         return;
       }
@@ -1057,6 +1282,7 @@
       els.accountDropdown.hidden = expanded;
     });
     els.extFilterBtn?.addEventListener('click', () => toggleFilterMenu('ext'));
+    els.statusFilterBtn?.addEventListener('click', () => toggleFilterMenu('status'));
     els.sortFilterBtn?.addEventListener('click', () => toggleFilterMenu('sort'));
     els.search.addEventListener('input', updateToolbarUi);
     els.searchClear.addEventListener('click', () => {
@@ -1065,10 +1291,18 @@
       loadTab(true);
     });
     els.searchSubmit.addEventListener('click', () => loadTab(true));
+    els.bulkClear?.addEventListener('click', () => {
+      clearSelectedFiles();
+      renderGrid();
+    });
+    els.bulkAdd?.addEventListener('click', () => {
+      importSelectedBatch();
+    });
     els.back.addEventListener('click', () => {
       if (state.view === 'folder') {
         state.folderStack.pop();
         resetDetail();
+        clearSelectedFiles();
         setStatus('');
         if (state.folderStack.length) {
           loadTab(true);
@@ -1084,8 +1318,10 @@
         state.view = 'list';
         state.collectionId = null;
         state.collectionName = '';
+        state.activeCollectionImageCount = 0;
         state.items.collectionDetail = [];
         resetDetail();
+        clearSelectedFiles();
         setStatus('');
         loadTab(true);
       }
@@ -1110,7 +1346,9 @@
         state.folderStack = [];
         state.collectionId = null;
         state.collectionName = '';
+        state.activeCollectionImageCount = 0;
         resetDetail();
+        clearSelectedFiles();
         state.items.folderDetail = [];
         state.items.collectionDetail = [];
         closeFilterMenus();
@@ -1128,6 +1366,7 @@
     });
     state.items.folderDetail = [];
     resetDetail();
+    clearSelectedFiles();
     setStatus('');
     loadTab(true);
   }
@@ -1136,8 +1375,10 @@
     state.view = 'collection';
     state.collectionId = item.id || item.collection_id || item.pk;
     state.collectionName = item.name || item.title || item.perfect_name || `#${state.collectionId}`;
+    state.activeCollectionImageCount = 0;
     state.items.collectionDetail = [];
     resetDetail();
+    clearSelectedFiles();
     setStatus('');
     loadTab(true);
   }
@@ -1173,6 +1414,7 @@
   bindEvents();
   applyStaticUiStrings();
   renderExtensionOptions();
+  renderStatusOptions();
   renderSortOptions();
   mountButtons();
   updateToolbarUi();

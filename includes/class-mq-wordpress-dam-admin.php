@@ -150,8 +150,12 @@ class MQ_WordPress_DAM_Admin {
 							<button id="mq-dam-search-clear" class="mq-dam-search-clear" type="button" hidden>×</button>
 							<button id="mq-dam-search-submit" class="mq-dam-ghost-btn" type="button">Search</button>
 							<div id="mq-dam-ext-filter" class="mq-dam-filter" hidden>
-								<button id="mq-dam-ext-filter-btn" class="mq-dam-filter-btn" type="button" aria-expanded="false">All image types</button>
+								<button id="mq-dam-ext-filter-btn" class="mq-dam-filter-btn" type="button" aria-expanded="false">Все файлы</button>
 								<div id="mq-dam-ext-filter-menu" class="mq-dam-filter-menu" hidden></div>
+							</div>
+							<div id="mq-dam-status-filter" class="mq-dam-filter" hidden>
+								<button id="mq-dam-status-filter-btn" class="mq-dam-filter-btn" type="button" aria-expanded="false">Все статусы</button>
+								<div id="mq-dam-status-filter-menu" class="mq-dam-filter-menu" hidden></div>
 							</div>
 							<div id="mq-dam-sort-filter" class="mq-dam-filter" hidden>
 								<button id="mq-dam-sort-filter-btn" class="mq-dam-filter-btn" type="button" aria-expanded="false">Created date</button>
@@ -172,6 +176,10 @@ class MQ_WordPress_DAM_Admin {
 								<div id="mq-dam-detail-preview" class="mq-dam-detail-preview">Preview</div>
 								<div id="mq-dam-detail-meta" class="mq-dam-detail-meta"></div>
 							</aside>
+						</div>
+						<div id="mq-dam-bulk-actions" class="mq-dam-bulk-actions" hidden>
+							<button id="mq-dam-bulk-clear" class="mq-dam-bulk-clear" type="button">Сбросить</button>
+							<button id="mq-dam-bulk-add" class="mq-dam-bulk-add" type="button">Добавить</button>
 						</div>
 						<button id="mq-dam-scroll-top" class="mq-dam-scroll-top" type="button" hidden aria-label="Прокрутить вверх">↑</button>
 					</div>
