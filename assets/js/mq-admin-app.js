@@ -33,6 +33,8 @@
     selectedFiles: new Map(),
     collectionImageCountById: {},
     activeCollectionImageCount: 0,
+    activeFolderTotalFiles: 0,
+    activeFolderTotalSize: 0,
   };
   let availableImageExtensions = Array.isArray(UiUtils.FIGMA_IMAGE_EXTENSIONS) ? [...UiUtils.FIGMA_IMAGE_EXTENSIONS] : ['jpg', 'jpeg', 'png', 'gif'];
   const SORT_OPTIONS = [
@@ -137,6 +139,47 @@
     return (items || []).filter((item) => {
       const ext = UiUtils.fileExtension ? UiUtils.fileExtension(item) : '';
       return allowedSet.has(String(ext || '').toLowerCase());
+    });
+  }
+
+  function resolveItemStatusId(item) {
+    const candidates = [
+      item?.status_id,
+      item?.file_status_id,
+      item?.status?.id,
+      item?.file_status?.id,
+      item?.workflow_status?.id,
+      item?.extra?.status?.id,
+      item?.self?.status?.id,
+    ];
+    for (const candidate of candidates) {
+      const parsed = Number.parseInt(String(candidate ?? ''), 10);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return null;
+  }
+
+  function activeStatusLabel() {
+    if (state.fileFilters.status === 'all') return '';
+    const matched = (state.statusOptions || []).find((option) => String(option.value) === String(state.fileFilters.status));
+    return String(matched?.label || '').trim().toLowerCase();
+  }
+
+  function filterByActiveStatus(items) {
+    if (state.tab !== 'files' || state.view !== 'list') return [...(items || [])];
+    if (state.fileFilters.status === 'all') return [...(items || [])];
+    const selectedId = Number.parseInt(String(state.fileFilters.status), 10);
+    const selectedLabel = activeStatusLabel();
+    return (items || []).filter((item) => {
+      if (Number.isFinite(selectedId)) {
+        const itemStatusId = resolveItemStatusId(item);
+        if (itemStatusId != null) return itemStatusId === selectedId;
+      }
+      if (selectedLabel) {
+        const statusName = resolveStatusData(item).name.toLowerCase();
+        if (statusName) return statusName === selectedLabel;
+      }
+      return true;
     });
   }
 
@@ -402,6 +445,43 @@
     els.appScreen.classList.toggle('active', name === 'app');
   }
 
+  function domainDisplayValue(value) {
+    const normalized = window.MQDamHelpers.normalizeDomain(value);
+    return String(normalized || '').replace(/^https?:\/\//i, '');
+  }
+
+  function resetAppState() {
+    state.tab = 'files';
+    state.view = 'list';
+    state.folderStack = [];
+    state.collectionId = null;
+    state.collectionName = '';
+    state.activeCollectionImageCount = 0;
+    state.activeFolderTotalFiles = 0;
+    state.activeFolderTotalSize = 0;
+    state.collectionImageCountById = {};
+    state.fileFilters = { ext: 'all', status: 'all', order: '-created' };
+    state.statusOptions = [];
+    state.pageByTab = { files: 1, folders: 1, collections: 1 };
+    state.hasMore = { files: true, folders: true, collections: true, folderDetail: true, collectionDetail: true };
+    state.items = { files: [], folders: [], collections: [], folderDetail: [], collectionDetail: [] };
+    if (els.search) {
+      els.search.value = '';
+    }
+    if (els.tabs?.length) {
+      els.tabs.forEach((item) => item.classList.toggle('active', item.dataset.tab === 'files'));
+    }
+    closeFilterMenus();
+    renderExtensionOptions();
+    renderStatusOptions();
+    renderSortOptions();
+    updateToolbarUi();
+    resetDetail();
+    clearSelectedFiles();
+    renderBreadcrumb();
+    renderGrid();
+  }
+
   function openModal() {
     root.hidden = false;
     state.isOpen = true;
@@ -518,6 +598,8 @@
   }
 
   async function maybeAutoLoadMore() {
+    if (!state.state?.authenticated) return;
+    if (!els.appScreen?.classList.contains('active')) return;
     if (!els.main || state.isLoading || !canLoadMoreCurrentView()) return;
     const remaining = els.main.scrollHeight - els.main.scrollTop - els.main.clientHeight;
     if (remaining > 320) return;
@@ -697,6 +779,39 @@
     return filters;
   }
 
+  function resolveFolderStats(item) {
+    const countRaw = item?.files_count ?? item?.filesCount ?? item?.count ?? item?.items_count ?? 0;
+    const sizeRaw = item?.files_size ?? item?.filesSize ?? item?.size ?? item?.bytes ?? 0;
+    const count = Number.isFinite(Number(countRaw)) ? Number(countRaw) : 0;
+    const sizeLabel = UiUtils.formatFileSize ? UiUtils.formatFileSize(sizeRaw) : '';
+    const childCountRaw = item?.children_count ?? item?.child_count ?? item?.folders_count ?? item?.subfolders_count ?? item?.subfolder_count ?? 0;
+    const hasChildren = Boolean(item?.has_children) || Number(childCountRaw) > 0 || (Array.isArray(item?.children) && item.children.length > 0);
+    if (count <= 0 && (!sizeLabel || sizeLabel === '-' || sizeLabel === '0 B') && hasChildren) {
+      return 'файлы в подпапках';
+    }
+    return `всего файлов: ${count}${sizeLabel && sizeLabel !== '-' ? ` / ${sizeLabel}` : ''}`;
+  }
+
+  function resolveCollectionSubtitle(item, knownImageCount, collectionId) {
+    const totalFromState = Number(state.collectionImageCountById[`total:${collectionId}`] ?? NaN);
+    const totalFromItem = Number(item?.files_count ?? item?.count ?? NaN);
+    const totalFiles = Number.isFinite(totalFromState) ? totalFromState : totalFromItem;
+
+    if (knownImageCount != null && Number.isFinite(totalFiles) && totalFiles > 0) {
+      return `${knownImageCount} изображений из ${totalFiles} файлов`;
+    }
+
+    if (knownImageCount != null) {
+      return `${knownImageCount} изображений`;
+    }
+
+    if (Number.isFinite(totalFiles)) {
+      return `всего файлов: ${totalFiles}`;
+    }
+
+    return 'всего файлов: 0';
+  }
+
   function renderGrid() {
     const items = state.items[currentItemsKey()] || [];
     els.grid.innerHTML = '';
@@ -707,8 +822,11 @@
       empty.className = 'mq-dam-empty';
       const emptyKey = state.view === 'folder' ? 'folderDetail' : state.view === 'collection' ? 'collectionDetail' : state.tab;
       const collectionTotal = state.view === 'collection' ? Number(state.collectionImageCountById[`total:${state.collectionId}`] || 0) : 0;
+      const folderTotal = state.view === 'folder' ? Number(state.activeFolderTotalFiles || 0) : 0;
       if (state.view === 'collection' && collectionTotal > 0 && !state.hasMore.collectionDetail) {
         empty.textContent = `В коллекции нет изображений. Всего файлов: ${collectionTotal}.`;
+      } else if (state.view === 'folder' && folderTotal > 0 && !state.hasMore.folderDetail) {
+        empty.textContent = `В папке нет изображений для добавления. Всего файлов: ${folderTotal}.`;
       } else {
         empty.textContent = (STRINGS.emptyByTab && STRINGS.emptyByTab[emptyKey]) || 'No assets found.';
       }
@@ -729,9 +847,9 @@
       const collectionId = item?.id || item?.collection_id || item?.pk || '';
       const knownImageCount = collectionId ? state.collectionImageCountById[String(collectionId)] : null;
       const subtitle = isFolder
-        ? `${item.files_count || item.filesCount || item.count || 0} files`
+        ? resolveFolderStats(item)
         : isCollection
-          ? (knownImageCount != null ? `${knownImageCount} изображений` : `всего: ${item.files_count || item.count || 0}`)
+          ? resolveCollectionSubtitle(item, knownImageCount, collectionId)
           : (UiUtils.fileSubtitle ? UiUtils.fileSubtitle(item) : [item.ext || item.mime || item.type || '', item.filesize || item.file_size || ''].filter(Boolean).join(' '));
       const ext = UiUtils.fileExtension ? UiUtils.fileExtension(item) : '';
       const size = UiUtils.formatFileSize ? UiUtils.formatFileSize(item.filesize || item.file_size || item.size || item.bytes) : '';
@@ -861,6 +979,13 @@
     }
 
     if (state.tab === 'files') {
+      if (query && state.view === 'list') {
+        return {
+          path: '/api/search/files/',
+          method: 'GET',
+          query: { q: query },
+        };
+      }
       return {
         path: '/api/files/',
         method: 'POST',
@@ -910,6 +1035,9 @@
   }
 
   async function loadTab(reset = false) {
+    if (!state.state?.authenticated) return;
+    if (!els.appScreen?.classList.contains('active')) return;
+
     if (reset) {
       state.pageByTab[state.tab] = 1;
       if (state.view === 'folder') state.hasMore.folderDetail = true;
@@ -919,6 +1047,10 @@
 
     const proxyRequest = resolveProxyRequest();
     const itemsKey = currentItemsKey();
+    if (reset) {
+      state.items[itemsKey] = [];
+      renderGrid();
+    }
     state.isLoading = true;
     setStatus((STRINGS.loadingByTab && STRINGS.loadingByTab[state.view === 'list' ? state.tab : state.view === 'folder' ? 'folderDetail' : 'collectionDetail']) || 'Loading assets...');
     try {
@@ -937,9 +1069,15 @@
         items = sortByActiveOrder(items);
       } else if (state.view === 'folder') {
         items = filterInsertableFiles(items, { keepFolders: true });
+        const totalFiles = Number(data?.pagination?.total_files_count ?? data?.pagination?.count ?? data?.pagination?.total_count ?? data?.pagination?.total ?? NaN);
+        const totalSize = Number(data?.pagination?.total_files_size ?? NaN);
+        if (Number.isFinite(totalFiles)) state.activeFolderTotalFiles = totalFiles;
+        else if (reset) state.activeFolderTotalFiles = 0;
+        if (Number.isFinite(totalSize)) state.activeFolderTotalSize = totalSize;
+        else if (reset) state.activeFolderTotalSize = 0;
       } else if (state.view === 'collection') {
         items = filterInsertableFiles(items);
-        const totalFromPagination = Number(data?.pagination?.count ?? data?.pagination?.total_count ?? data?.pagination?.total ?? NaN);
+        const totalFromPagination = Number(data?.pagination?.total_files_count ?? data?.pagination?.count ?? data?.pagination?.total_count ?? data?.pagination?.total ?? NaN);
         const totalFromCollection = Number(state.collectionImageCountById[`total:${state.collectionId}`] ?? NaN);
         if (Number.isFinite(totalFromPagination)) {
           state.collectionImageCountById[`total:${state.collectionId}`] = totalFromPagination;
@@ -952,7 +1090,7 @@
       const mergedItems = reset ? items : [...state.items[itemsKey], ...items];
       state.items[itemsKey] =
         state.tab === 'files' && state.view === 'list'
-          ? sortByActiveOrder(filterByActiveExtension(mergedItems))
+          ? sortByActiveOrder(filterByActiveExtension(filterByActiveStatus(mergedItems)))
           : mergedItems;
       state.hasMore[itemsKey] = computeHasMore(proxyRequest, data, rawItems);
       if (state.view === 'collection' && state.collectionId && !state.hasMore.collectionDetail) {
@@ -960,9 +1098,32 @@
       }
       renderBreadcrumb();
       renderGrid();
-      setStatus('');
+      if (state.view === 'folder' && !state.hasMore.folderDetail && Number(state.activeFolderTotalFiles) > 0) {
+        const shownImages = state.items.folderDetail.filter((entry) => !(UiUtils.isFolderItem && UiUtils.isFolderItem(entry))).length;
+        if (shownImages < state.activeFolderTotalFiles) {
+          setStatus(`Показаны изображения: ${shownImages} из ${state.activeFolderTotalFiles} файлов в папке.`);
+        } else {
+          setStatus('');
+        }
+      } else if (state.view === 'collection' && !state.hasMore.collectionDetail) {
+        const totalFiles = Number(state.collectionImageCountById[`total:${state.collectionId}`] ?? NaN);
+        const shownImages = Number(state.activeCollectionImageCount || 0);
+        if (Number.isFinite(totalFiles) && totalFiles > shownImages) {
+          setStatus(`Показаны изображения: ${shownImages} из ${totalFiles} файлов в коллекции.`);
+        } else {
+          setStatus('');
+        }
+      } else {
+        setStatus('');
+      }
     } catch (error) {
       setStatus(error.message, true);
+      const message = String(error?.message || '').toLowerCase();
+      if (message.includes('session is not configured')) {
+        state.state = null;
+        resetAppState();
+        showScreen('login');
+      }
     } finally {
       state.isLoading = false;
       updateScrollTopButton();
@@ -974,20 +1135,21 @@
     try {
       const payload = await request('state');
       state.state = payload.state || {};
-      els.domain.value = state.state.domain || '';
+      els.domain.value = domainDisplayValue(state.state.domain || '');
       els.email.value = state.state.email || '';
       els.codeWrap.hidden = true;
       els.code.value = '';
       renderAccountMeta();
       if (state.state.authenticated) {
+        resetAppState();
         showScreen('app');
         await loadExtensionOptions();
         renderStatusOptions();
         renderSortOptions();
         await loadStatusOptions();
-        resetDetail();
         await loadTab(true);
       } else {
+        resetAppState();
         showScreen('login');
       }
     } catch (error) {
@@ -999,10 +1161,12 @@
   async function login() {
     els.loginError.hidden = true;
     try {
+      const normalizedDomain = window.MQDamHelpers.normalizeDomain(els.domain.value);
+      els.domain.value = domainDisplayValue(normalizedDomain);
       const loginPayload = await request('login', {
         method: 'POST',
         body: {
-          domain: window.MQDamHelpers.normalizeDomain(els.domain.value),
+          domain: normalizedDomain,
           email: els.email.value.trim(),
           password: els.password.value,
           code: els.code.value.trim(),
@@ -1018,17 +1182,17 @@
       }
 
       state.state = {
-        domain: window.MQDamHelpers.normalizeDomain(els.domain.value),
+        domain: normalizedDomain,
         email: els.email.value.trim(),
         authenticated: true,
       };
       renderAccountMeta();
+      resetAppState();
       showScreen('app');
       await loadExtensionOptions();
       renderStatusOptions();
       renderSortOptions();
       await loadStatusOptions();
-      resetDetail();
       await loadTab(true);
     } catch (error) {
       els.loginError.hidden = false;
@@ -1037,17 +1201,12 @@
   }
 
   async function logout() {
-    await request('logout', { method: 'POST' });
+    try {
+      await request('logout', { method: 'POST' });
+    } catch (_error) {}
     state.state = null;
-    state.view = 'list';
-    state.folderStack = [];
-    state.collectionId = null;
-    state.collectionName = '';
-    state.activeCollectionImageCount = 0;
-    state.items = { files: [], folders: [], collections: [], folderDetail: [], collectionDetail: [] };
-    resetDetail();
-    clearSelectedFiles();
-    closeFilterMenus();
+    resetAppState();
+    setStatus('');
     showScreen('login');
   }
 
@@ -1270,6 +1429,9 @@
 
     els.loginSubmit.addEventListener('click', login);
     els.logout.addEventListener('click', logout);
+    els.domain?.addEventListener('blur', () => {
+      els.domain.value = domainDisplayValue(els.domain.value);
+    });
     els.passwordToggle.addEventListener('click', () => {
       const visible = els.password.type === 'text';
       els.password.type = visible ? 'password' : 'text';
@@ -1285,6 +1447,11 @@
     els.statusFilterBtn?.addEventListener('click', () => toggleFilterMenu('status'));
     els.sortFilterBtn?.addEventListener('click', () => toggleFilterMenu('sort'));
     els.search.addEventListener('input', updateToolbarUi);
+    els.search.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      loadTab(true);
+    });
     els.searchClear.addEventListener('click', () => {
       els.search.value = '';
       updateToolbarUi();
@@ -1364,6 +1531,8 @@
       id: item.id || item.folder_id || item.pk,
       name: item.name || item.title || item.perfect_name || `#${item.id}`,
     });
+    state.activeFolderTotalFiles = 0;
+    state.activeFolderTotalSize = 0;
     state.items.folderDetail = [];
     resetDetail();
     clearSelectedFiles();
