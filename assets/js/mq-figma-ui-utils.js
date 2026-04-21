@@ -114,16 +114,12 @@
     if (Array.isArray(payload)) return payload;
     if (payload.result !== undefined) return extractExtensionsArray(payload.result);
     if (payload.data && typeof payload.data === 'object') return extractExtensionsArray(payload.data);
-    const collected = [];
-    Object.values(payload).forEach((value) => {
-      if (Array.isArray(value)) {
-        collected.push(...value);
-        return;
-      }
-      if (value && typeof value === 'object') {
-        collected.push(...extractExtensionsArray(value));
-      }
+
+    const collected = Object.values(payload).flatMap((value) => {
+      if (!Array.isArray(value)) return [];
+      return value.filter((item) => typeof item === 'string' || typeof item === 'number');
     });
+
     if (collected.length) return collected;
     return [];
   }

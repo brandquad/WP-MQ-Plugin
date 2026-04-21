@@ -260,27 +260,18 @@
   }
 
   async function loadExtensionOptions() {
-    const extensionPaths = [
-      '/api/common/extensions/',
-      '/api/common/file_types/',
-      '/api/files/extensions/',
-    ];
+    try {
+      const payload = await apiFetch('/api/common/file_types/', { method: 'GET' });
+      const extracted = UiUtils.extractExtensionsArray ? UiUtils.extractExtensionsArray(payload) : [];
+      const normalized = UiUtils.normalizeExtensions ? UiUtils.normalizeExtensions(extracted) : [];
+      if (normalized.length) {
+        availableExtensions = normalized;
+        hasBackendExtensionOptions = true;
+        renderExtensionOptions();
+        return;
+      }
+    } catch (_error) {}
 
-    for (const path of extensionPaths) {
-      try {
-        const payload = await apiFetch(path, { method: 'GET' });
-        const extracted = UiUtils.extractExtensionsArray ? UiUtils.extractExtensionsArray(payload) : [];
-        const normalized = UiUtils.normalizeExtensions ? UiUtils.normalizeExtensions(extracted) : [];
-        if (normalized.length) {
-          availableExtensions = normalized;
-          hasBackendExtensionOptions = true;
-          renderExtensionOptions();
-          return;
-        }
-      } catch (_error) {}
-    }
-
-    // Fallback to locally discovered extensions when the backend endpoint is unavailable.
     hasBackendExtensionOptions = false;
     renderExtensionOptions();
   }
