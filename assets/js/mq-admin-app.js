@@ -1087,6 +1087,7 @@
       if (state.tab === 'files' && state.view === 'list') {
         items = filterInsertableFiles(items);
         updateAvailableExtensions(items, { reset: !!reset });
+        renderExtensionOptions();
         items = sortByActiveOrder(items);
       } else if (state.view === 'folder') {
         items = filterInsertableFiles(items, { keepFolders: true });

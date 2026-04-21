@@ -10,6 +10,19 @@ test('wordpress plugin bootstrap file exists', () => {
   assert.equal(fs.existsSync(pluginPath), true);
 });
 
+test('admin modal keeps primary navigation inside the top header row', () => {
+  const adminTemplatePath = path.join(root, 'includes/class-mq-wordpress-dam-admin.php');
+  assert.equal(fs.existsSync(adminTemplatePath), true);
+
+  const template = fs.readFileSync(adminTemplatePath, 'utf8');
+
+  assert.match(
+    template,
+    /<div class="mq-dam-header">[\s\S]*<div class="mq-dam-app-title">[\s\S]*<div class="mq-dam-tab-bar mq-dam-header-nav">[\s\S]*data-tab="files"[\s\S]*data-tab="folders"[\s\S]*data-tab="collections"/
+  );
+  assert.doesNotMatch(template, /<\/div>\s*<div class="mq-dam-tab-bar">\s*<button class="mq-dam-tab active" data-tab="files"/);
+});
+
 test('admin helper module exposes expected functions', async () => {
   const modulePath = path.join(root, 'assets/js/mq-modal-helpers.js');
   assert.equal(fs.existsSync(modulePath), true);

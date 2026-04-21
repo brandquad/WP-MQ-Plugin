@@ -128,6 +128,11 @@ class MQ_WordPress_DAM_Admin {
 							<div class="mq-dam-app-title">
 								<div class="mq-dam-brand-badge mq-dam-brand-badge-solid"><img class="mq-dam-brand-logo" src="<?php echo esc_url(MQ_WORDPRESS_DAM_URL . 'assets/mediaquad-logo.png'); ?>" alt="Mediaquad logo"></div>
 								<div class="mq-dam-brand-wordmark">Mediaquad DAM</div>
+								<div class="mq-dam-tab-bar mq-dam-header-nav">
+									<button class="mq-dam-tab active" data-tab="files" type="button">Files</button>
+									<button class="mq-dam-tab" data-tab="folders" type="button">Folders</button>
+									<button class="mq-dam-tab" data-tab="collections" type="button">Collections</button>
+								</div>
 							</div>
 							<div class="mq-dam-header-actions">
 								<div class="mq-dam-account-menu">
@@ -139,11 +144,6 @@ class MQ_WordPress_DAM_Admin {
 									</div>
 								</div>
 							</div>
-						</div>
-						<div class="mq-dam-tab-bar">
-							<button class="mq-dam-tab active" data-tab="files" type="button">Files</button>
-							<button class="mq-dam-tab" data-tab="folders" type="button">Folders</button>
-							<button class="mq-dam-tab" data-tab="collections" type="button">Collections</button>
 						</div>
 						<div class="mq-dam-toolbar">
 							<input id="mq-dam-search" class="mq-dam-search" type="text" placeholder="Search">

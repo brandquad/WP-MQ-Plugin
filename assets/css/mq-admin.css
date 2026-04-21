@@ -209,6 +209,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
+  min-width: 0;
 }
 
 .mq-dam-header-actions,
@@ -230,12 +231,6 @@
   margin: 18px 0 8px;
 }
 
-.mq-dam-tab-bar {
-  padding: 16px 32px 0;
-  border-bottom: 1px solid #e7edf5;
-  gap: 24px;
-}
-
 .mq-dam-tab {
   padding: 10px 0 18px;
   border: none;
@@ -248,6 +243,37 @@
 
 .mq-dam-tab.active {
   color: #1a3c6a;
+  border-bottom-color: #2f6fec;
+}
+
+.mq-dam-header-nav {
+  position: relative;
+  padding: 0;
+  gap: 18px;
+  margin-left: 18px;
+  border-bottom: none;
+  flex-wrap: wrap;
+}
+
+.mq-dam-header-nav::before {
+  content: "";
+  width: 1px;
+  height: 22px;
+  background: #d8e0ea;
+  margin-right: 2px;
+}
+
+.mq-dam-header-nav .mq-dam-tab {
+  padding: 2px 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #607084;
+  border-bottom-width: 1px;
+}
+
+.mq-dam-header-nav .mq-dam-tab.active {
+  color: #24364f;
   border-bottom-color: #2f6fec;
 }
 
