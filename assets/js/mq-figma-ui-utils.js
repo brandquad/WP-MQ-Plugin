@@ -5,7 +5,7 @@
     module.exports = api;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const FIGMA_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif'];
+  const FIGMA_IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
   const EXT_LABELS = {
     jpg: 'JPG/JPEG',
     jpeg: 'JPG/JPEG',
@@ -85,7 +85,12 @@
   }
 
   function fileExtension(item) {
-    return (item.extension || item.ext || item.file_ext || '').toString().toLowerCase().replace('.', '');
+    return (item.extension || item.ext || item.file_ext || item.mime || '')
+      .toString()
+      .toLowerCase()
+      .replace(/^image\//, '')
+      .replace(/\+xml$/, '')
+      .replace('.', '');
   }
 
   function normalizeExtensionValue(value) {

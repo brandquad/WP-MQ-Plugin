@@ -1181,6 +1181,15 @@
         return;
       }
 
+      if (loginPayload && loginPayload.password_change_required) {
+        throw new Error('Для этого аккаунта требуется смена пароля в Mediaquad DAM. Смените пароль и повторите вход.');
+      }
+
+      const statePayload = await request('state');
+      if (!statePayload?.state?.authenticated) {
+        throw new Error('Вход выполнен, но сессия не создана. Проверьте домен/учётные данные и политику безопасности аккаунта.');
+      }
+
       state.state = {
         domain: normalizedDomain,
         email: els.email.value.trim(),
@@ -1195,8 +1204,12 @@
       await loadStatusOptions();
       await loadTab(true);
     } catch (error) {
+      const rawMessage = String(error?.message || '');
+      const mappedMessage = rawMessage.includes('session cookie is missing')
+        ? 'Сессия не создана. Проверьте email/пароль и обязательные действия в аккаунте DAM (смена пароля, 2FA).'
+        : rawMessage;
       els.loginError.hidden = false;
-      els.loginError.textContent = error.message;
+      els.loginError.textContent = mappedMessage;
     }
   }
 

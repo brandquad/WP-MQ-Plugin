@@ -101,7 +101,7 @@ class MQ_WordPress_DAM_Admin {
 							</div>
 						</div>
 						<label for="mq-dam-domain">Домен</label>
-						<input id="mq-dam-domain" type="text" placeholder="https://dev.mediaquad.ru">
+						<input id="mq-dam-domain" type="text" placeholder="app.mediaquad.ru">
 						<label for="mq-dam-email">Эл. почта</label>
 						<input id="mq-dam-email" type="email" placeholder="name@example.com">
 						<label for="mq-dam-password">Пароль</label>

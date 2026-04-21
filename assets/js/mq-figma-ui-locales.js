@@ -76,7 +76,7 @@ window.MQ_LOCALES =
             invalidTfa: 'Enter the 6-digit code to continue.',
           },
           messages: {
-            unsupportedInsertExt: 'Only PNG, JPG/JPEG and GIF files can be inserted into Figma.',
+            unsupportedInsertExt: 'Only PNG, JPG/JPEG, GIF, WEBP and SVG files can be inserted into Figma.',
             onlyImagesInsert: 'Only images can be inserted into Figma.',
             missingFileId: 'Unable to insert file: missing id.',
             imageTooLarge: 'Original image is too large for Figma plugin insert: {size}. Limit is {limit}.',
@@ -197,7 +197,7 @@ window.MQ_LOCALES =
             invalidTfa: 'Введите 6-значный код для продолжения.',
           },
           messages: {
-            unsupportedInsertExt: 'В Figma можно вставлять только PNG, JPG/JPEG и GIF.',
+            unsupportedInsertExt: 'В Figma можно вставлять только PNG, JPG/JPEG, GIF, WEBP и SVG.',
             onlyImagesInsert: 'В Figma можно вставлять только изображения.',
             missingFileId: 'Не удалось вставить файл: отсутствует id.',
             imageTooLarge: 'Исходное изображение слишком большое для вставки в Figma: {size}. Лимит — {limit}.',
