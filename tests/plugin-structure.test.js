@@ -160,6 +160,16 @@ test('figma ui utils normalize arbitrary file extensions without image-only whit
 
   const uiUtils = require(modulePath);
 
+  assert.deepEqual(
+    uiUtils.extractExtensionsArray({
+      data: {
+        image: ['webp', 'jpg'],
+        document: ['pdf', 'pptx'],
+        vector: ['svg'],
+      },
+    }),
+    ['webp', 'jpg', 'pdf', 'pptx', 'svg']
+  );
   assert.deepEqual(uiUtils.normalizeExtensions(['svg', 'webp', 'jpeg', 'pdf', 'docx', 'SVG']), ['docx', 'jpeg', 'pdf', 'svg', 'webp']);
   assert.equal(uiUtils.buildExtLabel('svg'), 'SVG');
   assert.equal(uiUtils.buildExtLabel('webp'), 'WEBP');

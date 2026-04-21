@@ -113,8 +113,18 @@
     if (!payload) return [];
     if (Array.isArray(payload)) return payload;
     if (payload.result !== undefined) return extractExtensionsArray(payload.result);
-    if (Array.isArray(payload.image)) return payload.image;
-    if (payload.data && typeof payload.data === 'object' && Array.isArray(payload.data.image)) return payload.data.image;
+    if (payload.data && typeof payload.data === 'object') return extractExtensionsArray(payload.data);
+    const collected = [];
+    Object.values(payload).forEach((value) => {
+      if (Array.isArray(value)) {
+        collected.push(...value);
+        return;
+      }
+      if (value && typeof value === 'object') {
+        collected.push(...extractExtensionsArray(value));
+      }
+    });
+    if (collected.length) return collected;
     return [];
   }
 

@@ -37,6 +37,7 @@
     activeFolderTotalSize: 0,
   };
   let availableExtensions = [];
+  let hasBackendExtensionOptions = false;
   const SORT_OPTIONS = [
     { key: 'created', value: '-created' },
     { key: 'updated', value: '-updated' },
@@ -259,11 +260,33 @@
   }
 
   async function loadExtensionOptions() {
-    // Keep extension options aligned with currently loaded file types.
+    const extensionPaths = [
+      '/api/common/extensions/',
+      '/api/common/file_types/',
+      '/api/files/extensions/',
+    ];
+
+    for (const path of extensionPaths) {
+      try {
+        const payload = await apiFetch(path, { method: 'GET' });
+        const extracted = UiUtils.extractExtensionsArray ? UiUtils.extractExtensionsArray(payload) : [];
+        const normalized = UiUtils.normalizeExtensions ? UiUtils.normalizeExtensions(extracted) : [];
+        if (normalized.length) {
+          availableExtensions = normalized;
+          hasBackendExtensionOptions = true;
+          renderExtensionOptions();
+          return;
+        }
+      } catch (_error) {}
+    }
+
+    // Fallback to locally discovered extensions when the backend endpoint is unavailable.
+    hasBackendExtensionOptions = false;
     renderExtensionOptions();
   }
 
   function updateAvailableExtensions(items, { reset = false } = {}) {
+    if (hasBackendExtensionOptions) return;
     const extracted = (items || [])
       .map((item) => (UiUtils.fileExtension ? UiUtils.fileExtension(item) : ''))
       .map((ext) => String(ext || '').trim().toLowerCase())
@@ -482,6 +505,7 @@
     state.fileFilters = { ext: 'all', status: 'all', order: '-created' };
     state.statusOptions = [];
     availableExtensions = [];
+    hasBackendExtensionOptions = false;
     state.pageByTab = { files: 1, folders: 1, collections: 1 };
     state.hasMore = { files: true, folders: true, collections: true, folderDetail: true, collectionDetail: true };
     state.items = { files: [], folders: [], collections: [], folderDetail: [], collectionDetail: [] };
