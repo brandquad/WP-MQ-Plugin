@@ -141,16 +141,17 @@ test('filterFilesByExtension keeps only matching image extensions', async () => 
   assert.equal(filterFilesByExtension(items, 'all').length, 3);
 });
 
-test('figma ui utils support webp and svg image extensions', async () => {
+test('figma ui utils normalize arbitrary file extensions without image-only whitelist', async () => {
   const modulePath = path.join(root, 'assets/js/mq-figma-ui-utils.js');
   assert.equal(fs.existsSync(modulePath), true);
 
   const uiUtils = require(modulePath);
 
-  assert.deepEqual(uiUtils.FIGMA_IMAGE_EXTENSIONS, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg']);
-  assert.deepEqual(uiUtils.normalizeExtensions(['svg', 'webp', 'jpeg', 'pdf', 'SVG']), ['jpeg', 'svg', 'webp']);
+  assert.deepEqual(uiUtils.normalizeExtensions(['svg', 'webp', 'jpeg', 'pdf', 'docx', 'SVG']), ['docx', 'jpeg', 'pdf', 'svg', 'webp']);
   assert.equal(uiUtils.buildExtLabel('svg'), 'SVG');
   assert.equal(uiUtils.buildExtLabel('webp'), 'WEBP');
+  assert.equal(uiUtils.fileExtension({ mime: 'application/pdf' }), 'pdf');
+  assert.equal(uiUtils.fileExtension({ mime: 'image/svg+xml' }), 'svg');
 });
 
 test('sortFilesClientSide sorts by name and size', async () => {

@@ -85,12 +85,12 @@
   }
 
   function fileExtension(item) {
-    return (item.extension || item.ext || item.file_ext || item.mime || '')
-      .toString()
-      .toLowerCase()
-      .replace(/^image\//, '')
-      .replace(/\+xml$/, '')
-      .replace('.', '');
+    const raw = (item.extension || item.ext || item.file_ext || item.mime || '').toString().toLowerCase().trim();
+    if (!raw) return '';
+    if (raw.includes('/')) {
+      return raw.split('/').pop().replace(/\+xml$/, '').replace('.', '');
+    }
+    return raw.replace('.', '');
   }
 
   function normalizeExtensionValue(value) {
@@ -124,7 +124,6 @@
       const ext = normalizeExtensionValue(value);
       if (!ext) return;
       if (!/^[a-z0-9]{2,10}$/i.test(ext)) return;
-      if (!FIGMA_IMAGE_EXTENSIONS.includes(ext)) return;
       set.add(ext);
     });
     return Array.from(set).sort();

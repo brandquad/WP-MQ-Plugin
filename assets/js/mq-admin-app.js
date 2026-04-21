@@ -36,7 +36,7 @@
     activeFolderTotalFiles: 0,
     activeFolderTotalSize: 0,
   };
-  let availableImageExtensions = Array.isArray(UiUtils.FIGMA_IMAGE_EXTENSIONS) ? [...UiUtils.FIGMA_IMAGE_EXTENSIONS] : ['jpg', 'jpeg', 'png', 'gif'];
+  let availableExtensions = [];
   const SORT_OPTIONS = [
     { key: 'created', value: '-created' },
     { key: 'updated', value: '-updated' },
@@ -119,8 +119,9 @@
   }
 
   function isInsertableFile(item) {
+    if (!item || (UiUtils.isFolderItem && UiUtils.isFolderItem(item))) return false;
     const ext = UiUtils.fileExtension ? UiUtils.fileExtension(item) : '';
-    return !!ext && availableImageExtensions.includes(ext);
+    return !!ext;
   }
 
   function filterInsertableFiles(items, { keepFolders = false } = {}) {
@@ -229,11 +230,14 @@
     if (!els.extFilterMenu || !els.extFilterBtn) return;
 
     const options = [{ value: 'all', label: STRINGS.labels?.allFiles || STRINGS.labels?.allImageTypes || 'All files' }];
-    availableImageExtensions.forEach((ext) => {
-      if (ext === 'jpeg' || ext === 'tiff') return;
+    availableExtensions.forEach((ext) => {
       const label = UiUtils.buildExtLabel ? UiUtils.buildExtLabel(ext) : String(ext || '').toUpperCase();
       options.push({ value: ext, label });
     });
+
+    if (state.fileFilters.ext !== 'all' && !options.some((option) => option.value === state.fileFilters.ext)) {
+      state.fileFilters.ext = 'all';
+    }
 
     const current = options.find((option) => option.value === state.fileFilters.ext) || options[0];
     els.extFilterBtn.textContent = current.label;
@@ -255,8 +259,23 @@
   }
 
   async function loadExtensionOptions() {
-    // Keep extension options aligned with supported image formats for import flow.
+    // Keep extension options aligned with currently loaded file types.
     renderExtensionOptions();
+  }
+
+  function updateAvailableExtensions(items, { reset = false } = {}) {
+    const extracted = (items || [])
+      .map((item) => (UiUtils.fileExtension ? UiUtils.fileExtension(item) : ''))
+      .map((ext) => String(ext || '').trim().toLowerCase())
+      .filter(Boolean);
+    const normalized = UiUtils.normalizeExtensions ? UiUtils.normalizeExtensions(extracted) : Array.from(new Set(extracted)).sort();
+    if (reset) {
+      availableExtensions = normalized;
+      return;
+    }
+    availableExtensions = UiUtils.normalizeExtensions
+      ? UiUtils.normalizeExtensions([...(availableExtensions || []), ...normalized])
+      : Array.from(new Set([...(availableExtensions || []), ...normalized])).sort();
   }
 
   function renderSortOptions() {
@@ -462,6 +481,7 @@
     state.collectionImageCountById = {};
     state.fileFilters = { ext: 'all', status: 'all', order: '-created' };
     state.statusOptions = [];
+    availableExtensions = [];
     state.pageByTab = { files: 1, folders: 1, collections: 1 };
     state.hasMore = { files: true, folders: true, collections: true, folderDetail: true, collectionDetail: true };
     state.items = { files: [], folders: [], collections: [], folderDetail: [], collectionDetail: [] };
@@ -1066,6 +1086,7 @@
 
       if (state.tab === 'files' && state.view === 'list') {
         items = filterInsertableFiles(items);
+        updateAvailableExtensions(items, { reset: !!reset });
         items = sortByActiveOrder(items);
       } else if (state.view === 'folder') {
         items = filterInsertableFiles(items, { keepFolders: true });
@@ -1304,7 +1325,7 @@
   async function importItemToEditor(item, { closeOnSuccess = false, setProgress = null } = {}) {
     if (!item) throw new Error('Файл не выбран.');
     if (!isInsertableFile(item)) {
-      throw new Error('Можно добавлять только изображения.');
+      throw new Error('Можно добавлять только файлы.');
     }
 
     if (typeof setProgress === 'function') {
